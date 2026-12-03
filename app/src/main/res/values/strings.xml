@@ -1,0 +1,51 @@
+<resources>
+    <string name="app_name">IP Hunter</string>
+    <string name="accessibility_service_label">IP Hunter Toggle Helper</string>
+    <string name="accessibility_service_description">Allows IP Hunter to open Quick Settings or Airplane Mode Settings and tap the Airplane Mode toggle automatically while hunting for a matching mobile IPv4 address. No personal data is collected or transmitted.</string>
+
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_setup">Setup</string>
+    <string name="nav_settings">Settings</string>
+
+    <string name="setup_title">Accessibility Setup</string>
+    <string name="setup_subtitle">Required to toggle Airplane Mode without root or ADB</string>
+    <string name="setup_why_title">Why IP Hunter needs Accessibility</string>
+    <string name="setup_why_body">Android restricts apps from toggling Airplane Mode directly. IP Hunter uses an AccessibilityService to open Quick Settings, tap the Airplane Mode tile, wait for your carrier to assign a fresh IPv4 address, and stop as soon as it matches your pattern.</string>
+    <string name="setup_restricted_note">On Android 13+, if the Accessibility switch is greyed out, open App Info, tap the 3-dot menu, select Allow restricted settings, then return to Accessibility.</string>
+    <string name="btn_open_accessibility_settings">Open Accessibility Settings</string>
+    <string name="btn_continue_dashboard">Continue to Dashboard</string>
+    <string name="status_service_enabled">Accessibility Service Active</string>
+    <string name="status_service_disabled">Accessibility Service Off</string>
+
+    <string name="calibration_title">Calibration &amp; Test Toggle</string>
+    <string name="calibration_desc">Toggles Airplane Mode ON once, verifies the state change, then turns it OFF again.</string>
+    <string name="btn_test_toggle">Test Toggle</string>
+    <string name="btn_testing_toggle">Testing…</string>
+    <string name="tile_override_label">Custom Quick Settings Tile Label</string>
+    <string name="tile_override_hint">e.g. Flight mode, Aeroplane mode</string>
+    <string name="btn_save_tile_label">Save Label</string>
+
+    <string name="label_current_ip">CURRENT CELLULAR IPv4</string>
+    <string name="label_target_pattern">TARGET PATTERN</string>
+    <string name="label_attempts">ATTEMPTS</string>
+    <string name="label_elapsed">ELAPSED</string>
+    <string name="label_failed">FAILED</string>
+    <string name="btn_start_hunt">Start Hunt</string>
+    <string name="btn_stop_hunt">Stop Hunt</string>
+    <string name="btn_dismiss_alarm">Dismiss Alarm</string>
+    <string name="screen_on_notice">Keep the screen ON and unlocked while hunting. Accessibility taps cannot run on a locked screen — disable screen lock or use Smart Lock for this session.</string>
+    <string name="wifi_warning_title">Wi-Fi is connected</string>
+    <string name="wifi_warning_body">Turn off Wi-Fi so mobile data is the active connection while hunting.</string>
+    <string name="btn_wifi_settings">Wi-Fi Settings</string>
+    <string name="log_title">Attempt Log</string>
+    <string name="btn_clear_log">Clear</string>
+    <string name="log_empty_title">No cycles recorded yet</string>
+    <string name="log_empty_body">Tap Start Hunt to begin cycling Airplane Mode and inspecting cellular IPv4 addresses.</string>
+
+    <string name="notif_channel_hunt_name">IP Hunt Status</string>
+    <string name="notif_channel_hunt_desc">Shows live progress while IP Hunter cycles Airplane Mode.</string>
+    <string name="notif_channel_match_name">IP Match Alarm</string>
+    <string name="notif_channel_match_desc">High-priority alarm when the mobile IPv4 matches your target pattern.</string>
+    <string name="notif_action_stop">Stop</string>
+    <string name="notif_action_dismiss">Dismiss Alarm</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "IP Hunter",
+  "description": "Monitors cellular IPv4 addresses and toggles airplane mode via AccessibilityService until the target IP pattern matches.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

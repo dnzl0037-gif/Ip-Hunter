@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Outer crosshair ring (radius 24, centered at 54,54 -> strictly inside 66dp safe zone) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4.5"
+        android:pathData="M 54,30 A 24,24 0 1,1 53.99,30 Z" />
+
+    <!-- Four cardinal reticle ticks -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M 51.75,21 H 56.25 V 34 H 51.75 Z
+                          M 51.75,74 H 56.25 V 87 H 51.75 Z
+                          M 21,51.75 H 34 V 56.25 H 21 Z
+                          M 74,51.75 H 87 V 56.25 H 74 Z" />
+
+    <!-- Inner target lock ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3"
+        android:pathData="M 54,42 A 12,12 0 1,1 53.99,42 Z" />
+
+    <!-- Center lock dot -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M 54,49.5 A 4.5,4.5 0 1,1 53.99,49.5 Z" />
+</vector>
