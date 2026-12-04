@@ -11,7 +11,7 @@
 - **Accessibility Toggle Engine**: Opens Quick Settings (`GLOBAL_ACTION_QUICK_SETTINGS`), matches common labels (`Airplane mode`, `Aeroplane mode`, `Flight mode`, `Airplane`, `Flight`) or your custom label override, expands/swipes if hidden, falls back to `Settings.ACTION_AIRPLANE_MODE_SETTINGS`, and verifies every state change via `Settings.Global.AIRPLANE_MODE_ON` (up to 3 retries).
 - **Calibration & Wi-Fi Guard**: One-tap **Test Toggle** button to verify your device's Quick Settings tile before starting, plus a live warning + shortcut if Wi-Fi is still connected.
 - **Foreground Service & Match Alarm**: Runs in a persistent foreground notification with a **Stop** action, holds a wake lock + `FLAG_KEEP_SCREEN_ON`, and plays a loud looping alarm + vibration until dismissed when a match is found.
-- **Safety Guarantees**: Never leaves Airplane Mode ON after stopping or crashing, enforces a minimum 8-second total cycle cap, and halts automatically after 5 consecutive toggle failures.
+- **Safety Guarantees**: Never leaves Airplane Mode ON after stopping or crashing, enforces a minimum 4-second total cycle cap, and halts automatically after 5 consecutive toggle failures.
 
 ---
 
@@ -65,10 +65,10 @@ Before starting a long hunt, verify that IP Hunter can locate and tap your phone
 2. **Keep the screen ON & unlocked**: Android blocks Accessibility gestures when the screen is off or locked. Keep IP Hunter open in the foreground (the app automatically enables `FLAG_KEEP_SCREEN_ON` while hunting) and temporarily disable your screen lock or enable Smart Lock / Extended Unlock during the session.
 3. **Configure your pattern & timings** (optional): Tap the gear icon or target pattern chip to edit:
    - **Target IPv4 Pattern** (default: `100.120.*.250`)
-   - **Airplane Mode ON duration** (default: `4s`)
+   - **Airplane Mode ON duration** (default: `1s`)
    - **IP wait timeout** (default: `25s`)
    - **Max attempts** (default: `1000`, `0` = unlimited)
-   - **Pause between cycles** (default: `3s`; minimum 8s total cycle cap enforced)
+   - **Pause between cycles** (default: `0s`; minimum 4s total cycle cap enforced)
 4. **Start Hunt**: Tap **Start Hunt**. Watch live attempts appear in the log (`#37 100.120.14.8 - no match`).
 5. **On Match**: Hunting stops immediately, a high-priority notification + loud alarm + vibration trigger, and the matched IP stays displayed on screen. Tap **Dismiss Alarm** to silence the alert.
 

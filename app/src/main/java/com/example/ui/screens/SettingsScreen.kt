@@ -260,11 +260,35 @@ fun SettingsScreen(
                             )
                         }
 
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            FilterChip(
+                                selected = airplaneOnInput == "1" && pauseInput == "0",
+                                onClick = {
+                                    airplaneOnInput = "1"
+                                    pauseInput = "0"
+                                },
+                                label = { Text("Fast (4s/cycle)") },
+                                modifier = Modifier.testTag("preset_fast_timing"),
+                            )
+                            FilterChip(
+                                selected = airplaneOnInput == "4" && pauseInput == "3",
+                                onClick = {
+                                    airplaneOnInput = "4"
+                                    pauseInput = "3"
+                                },
+                                label = { Text("Standard (8s+)") },
+                                modifier = Modifier.testTag("preset_standard_timing"),
+                            )
+                        }
+
                         OutlinedTextField(
                             value = airplaneOnInput,
                             onValueChange = { airplaneOnInput = it.filter { c -> c.isDigit() } },
                             label = { Text("Airplane Mode ON duration (seconds)") },
-                            supportingText = { Text("Default: 4s (1-60s)") },
+                            supportingText = { Text("Default: 1s (1-60s)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier
@@ -276,7 +300,7 @@ fun SettingsScreen(
                             value = ipWaitInput,
                             onValueChange = { ipWaitInput = it.filter { c -> c.isDigit() } },
                             label = { Text("IP wait timeout (seconds)") },
-                            supportingText = { Text("Polls cellular IP every 1s. Default: 25s (5-120s)") },
+                            supportingText = { Text("Polls cellular IP every 0.5s. Default: 25s (5-120s)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier
@@ -301,7 +325,7 @@ fun SettingsScreen(
                             onValueChange = { pauseInput = it.filter { c -> c.isDigit() } },
                             label = { Text("Pause between cycles (seconds)") },
                             supportingText = {
-                                Text("Default: 3s. Safety speed cap enforces >= 8s total per cycle.")
+                                Text("Default: 0s. Safety speed cap enforces >= 4s total per cycle.")
                             },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,

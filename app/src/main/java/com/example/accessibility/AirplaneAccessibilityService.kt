@@ -7,11 +7,13 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Path
 import android.graphics.Rect
+import android.os.Build
 import android.provider.Settings
 import android.text.TextUtils
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
+import com.example.MainActivity
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,9 +69,10 @@ class AirplaneAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * Sets Airplane Mode to [desiredOn] via Quick Settings tile lookup (with panel expansion
-     * and horizontal page swiping), falling back to `Settings.ACTION_AIRPLANE_MODE_SETTINGS`.
-     * Verifies every toggle against `Settings.Global.AIRPLANE_MODE_ON` and retries up to 3 times.
+     * Sets Airplane Mode to [desiredOn] via Quick Settings tile lookup (with polling,
+     * downward expansion, and horizontal page swiping), falling back to
+     * `Settings.ACTION_AIRPLANE_MODE_SETTINGS` only if Quick Settings fails completely.
+     * Verifies every toggle against `Settings.Global.AIRPLANE_MODE_ON` and prevents double-toggling.
      */
     suspend fun setAirplaneMode(
         desiredOn: Boolean,
@@ -86,8 +89,16 @@ class AirplaneAccessibilityService : AccessibilityService() {
         val labels = buildCandidateLabels(tileLabelOverride)
         var lastFailureReason = "Could not locate Airplane Mode tile"
 
-        for (attempt in 1..maxAttempts.coerceAtLeast(1)) {
-            // 1. Try Quick Settings
+        // Try Quick Settings first (up to maxAttempts - 1 or 2 tries) before touching Settings
+        val qsTries = maxAttempts.coerceAtLeast(1)
+        for (attempt in 1..qsTries) {
+            if (readAirplaneModeOn() == desiredOn) {
+                return@withLock ToggleResult.Success(
+                    foundLabel = "Verified ${if (desiredOn) "ON" else "OFF"}",
+                    usedFallbackSettings = false,
+                )
+            }
+
             val qsResult = tryToggleViaQuickSettings(desiredOn, labels)
             if (qsResult is ToggleResult.Success) {
                 return@withLock qsResult
@@ -96,7 +107,21 @@ class AirplaneAccessibilityService : AccessibilityService() {
                 lastFailureReason = qsResult.reason
             }
 
-            // 2. Fallback: Settings.ACTION_AIRPLANE_MODE_SETTINGS
+            // Re-check before retrying in case state flipped slightly after timeout
+            if (readAirplaneModeOn() == desiredOn) {
+                return@withLock ToggleResult.Success(
+                    foundLabel = "Verified ${if (desiredOn) "ON" else "OFF"}",
+                    usedFallbackSettings = false,
+                )
+            }
+
+            if (attempt < qsTries) {
+                delay(250L)
+            }
+        }
+
+        // Only launch System Settings as a last resort if all Quick Settings attempts failed
+        if (readAirplaneModeOn() != desiredOn) {
             val settingsResult = tryToggleViaSettingsFallback(desiredOn, labels)
             if (settingsResult is ToggleResult.Success) {
                 return@withLock settingsResult
@@ -104,10 +129,11 @@ class AirplaneAccessibilityService : AccessibilityService() {
             if (settingsResult is ToggleResult.Failure) {
                 lastFailureReason = settingsResult.reason
             }
-
-            if (attempt < maxAttempts) {
-                delay(500L)
-            }
+        } else {
+            return@withLock ToggleResult.Success(
+                foundLabel = "Verified ${if (desiredOn) "ON" else "OFF"}",
+                usedFallbackSettings = false,
+            )
         }
 
         ToggleResult.Failure(
@@ -119,53 +145,61 @@ class AirplaneAccessibilityService : AccessibilityService() {
         desiredOn: Boolean,
         labels: List<String>,
     ): ToggleResult {
+        // Ensure any leftover shade isn't blocking before opening cleanly
+        if (isSystemUiShadeOpen()) {
+            dismissQuickSettingsShade()
+            delay(200L)
+        }
+
         val opened = performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
         if (!opened) {
             return ToggleResult.Failure("Failed to open Quick Settings panel")
         }
-        delay(650L)
 
-        var match = findTileAcrossAllWindows(labels)
+        // Poll quickly while QS animates in (usually visible within 250-500ms)
+        var match = pollForTile(labels, timeoutMs = 1100L)
 
-        // Expand Quick Settings fully by calling GLOBAL_ACTION_QUICK_SETTINGS a second time
+        // If not found on initial panel, expand downward (safe across AOSP, OneUI, MIUI, HiOS)
         if (match == null) {
-            performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
-            delay(650L)
-            match = findTileAcrossAllWindows(labels)
+            swipeQuickSettingsDown()
+            match = pollForTile(labels, timeoutMs = 700L)
         }
 
-        // Some OEM shades (One UI / MIUI / ColorOS) paginate QS tiles horizontally
+        // Some OEM shades paginate Quick Settings tiles horizontally
         if (match == null) {
             repeat(2) {
                 if (match == null) {
                     swipeQuickSettingsHorizontal(forward = true)
-                    delay(550L)
-                    match = findTileAcrossAllWindows(labels)
+                    match = pollForTile(labels, timeoutMs = 600L)
                 }
             }
         }
 
-        // Try one downward expansion swipe if still not visible
         if (match == null) {
-            swipeQuickSettingsDown()
-            delay(550L)
-            match = findTileAcrossAllWindows(labels)
-        }
-
-        if (match == null) {
-            closeSystemPanelsIfOpen()
+            dismissQuickSettingsShade()
             return ToggleResult.Failure("Airplane Mode tile not found in Quick Settings")
         }
 
-        val clicked = clickNodeOrCenter(match.node)
-        delay(350L)
-        closeSystemPanelsIfOpen()
+        // Guard against race if Airplane Mode already reached desiredOn
+        if (readAirplaneModeOn() == desiredOn) {
+            dismissQuickSettingsShade()
+            return ToggleResult.Success(
+                foundLabel = match.matchedLabel,
+                usedFallbackSettings = false,
+            )
+        }
 
+        val clicked = clickNodeOrCenter(match.node)
         if (!clicked) {
+            dismissQuickSettingsShade()
             return ToggleResult.Failure("Found '${match.matchedLabel}' tile but click failed")
         }
 
-        val verified = waitForAirplaneModeState(desiredOn, timeoutMs = 2400L)
+        // Give the system a moment to process the tap before dismissing shade
+        delay(220L)
+        dismissQuickSettingsShade()
+
+        val verified = waitForAirplaneModeState(desiredOn, timeoutMs = 2600L)
         return if (verified) {
             ToggleResult.Success(
                 foundLabel = match.matchedLabel,
@@ -193,24 +227,33 @@ class AirplaneAccessibilityService : AccessibilityService() {
         var foundSwitch: MatchedNode? = null
         val deadline = System.currentTimeMillis() + 2400L
         while (System.currentTimeMillis() < deadline && foundSwitch == null) {
-            delay(300L)
+            delay(200L)
             foundSwitch = findSettingsAirplaneSwitch(labels)
         }
 
         if (foundSwitch == null) {
-            performGlobalAction(GLOBAL_ACTION_BACK)
+            returnToApp()
             return ToggleResult.Failure("Airplane Mode switch not found in System Settings")
         }
 
-        val clicked = clickNodeOrCenter(foundSwitch.node)
+        // Prevent flipping the switch in the wrong direction if Settings already shows desiredOn
+        val node = foundSwitch.node
+        if (node.isCheckable && node.isChecked == desiredOn && readAirplaneModeOn() == desiredOn) {
+            returnToApp()
+            return ToggleResult.Success(
+                foundLabel = "${foundSwitch.matchedLabel} (Settings fallback)",
+                usedFallbackSettings = true,
+            )
+        }
+
+        val clicked = clickNodeOrCenter(node)
         if (!clicked) {
-            performGlobalAction(GLOBAL_ACTION_BACK)
+            returnToApp()
             return ToggleResult.Failure("Failed to tap Airplane Mode switch in Settings")
         }
 
-        val verified = waitForAirplaneModeState(desiredOn, timeoutMs = 2200L)
-        delay(250L)
-        performGlobalAction(GLOBAL_ACTION_BACK)
+        val verified = waitForAirplaneModeState(desiredOn, timeoutMs = 2500L)
+        returnToApp()
 
         return if (verified) {
             ToggleResult.Success(
@@ -222,13 +265,58 @@ class AirplaneAccessibilityService : AccessibilityService() {
         }
     }
 
-    private suspend fun closeSystemPanelsIfOpen() {
-        performGlobalAction(GLOBAL_ACTION_BACK)
-        delay(250L)
+    private suspend fun pollForTile(labels: List<String>, timeoutMs: Long): MatchedNode? {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            val match = findTileAcrossAllWindows(labels)
+            if (match != null) return match
+            delay(100L)
+        }
+        return findTileAcrossAllWindows(labels)
+    }
+
+    private fun isSystemUiShadeOpen(): Boolean {
         val activePkg = rootInActiveWindow?.packageName?.toString()
-        if (activePkg == "com.android.systemui") {
+        if (activePkg == "com.android.systemui") return true
+        return runCatching {
+            windows?.any {
+                it.root?.packageName?.toString() == "com.android.systemui" &&
+                    it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM
+            } == true
+        }.getOrDefault(false)
+    }
+
+    private suspend fun dismissQuickSettingsShade() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            delay(150L)
+        } else if (isSystemUiShadeOpen()) {
             performGlobalAction(GLOBAL_ACTION_BACK)
             delay(200L)
+            if (isSystemUiShadeOpen()) {
+                performGlobalAction(GLOBAL_ACTION_BACK)
+                delay(150L)
+            }
+        }
+    }
+
+    private suspend fun returnToApp() {
+        delay(150L)
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        delay(200L)
+        val activePkg = rootInActiveWindow?.packageName?.toString()
+        if (activePkg != packageName) {
+            runCatching {
+                startActivity(
+                    Intent(this, MainActivity::class.java).apply {
+                        addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        )
+                    }
+                )
+            }
         }
     }
 
@@ -239,7 +327,7 @@ class AirplaneAccessibilityService : AccessibilityService() {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             if (readAirplaneModeOn() == desiredOn) return true
-            delay(200L)
+            delay(100L)
         }
         return readAirplaneModeOn() == desiredOn
     }
@@ -259,14 +347,22 @@ class AirplaneAccessibilityService : AccessibilityService() {
 
     private fun findTileAcrossAllWindows(labels: List<String>): MatchedNode? {
         val roots = collectCandidateRoots()
+        // Prioritize SystemUI roots first so we never accidentally match text inside IP Hunter itself!
+        val sortedRoots = roots.sortedByDescending {
+            it.packageName?.toString() == "com.android.systemui"
+        }
+        val systemUiRoots = sortedRoots.filter {
+            it.packageName?.toString() == "com.android.systemui"
+        }.ifEmpty { sortedRoots }
+
         for (label in labels) {
-            for (root in roots) {
+            for (root in systemUiRoots) {
                 val match = findNodeMatchingLabel(root, label, exactFirst = true)
                 if (match != null) return match
             }
         }
         for (label in labels) {
-            for (root in roots) {
+            for (root in systemUiRoots) {
                 val match = findNodeMatchingLabel(root, label, exactFirst = false)
                 if (match != null) return match
             }
@@ -275,7 +371,9 @@ class AirplaneAccessibilityService : AccessibilityService() {
     }
 
     private fun findSettingsAirplaneSwitch(labels: List<String>): MatchedNode? {
-        val roots = collectCandidateRoots()
+        val roots = collectCandidateRoots().filter {
+            it.packageName?.toString() != packageName
+        }
         for (root in roots) {
             for (label in labels) {
                 val labelMatch = findNodeMatchingLabel(root, label, exactFirst = false)
@@ -314,17 +412,27 @@ class AirplaneAccessibilityService : AccessibilityService() {
         queue.add(root)
         var visited = 0
 
-        while (queue.isNotEmpty() && visited < 400) {
+        while (queue.isNotEmpty() && visited < 1200) {
             val node = queue.removeFirst()
             visited++
 
-            if (node.isVisibleToUser) {
+            val bounds = Rect()
+            node.getBoundsInScreen(bounds)
+            val hasArea = !bounds.isEmpty && bounds.width() > 0 && bounds.height() > 0
+
+            if (node.isVisibleToUser || hasArea) {
                 val text = node.text?.toString()?.trim().orEmpty()
                 val desc = node.contentDescription?.toString()?.trim().orEmpty()
+                val stateDesc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    node.stateDescription?.toString()?.trim().orEmpty()
+                } else {
+                    ""
+                }
 
                 val matchedText = when {
                     matchesLabel(text, targetLabel, exactFirst) -> text
                     matchesLabel(desc, targetLabel, exactFirst) -> desc
+                    matchesLabel(stateDesc, targetLabel, exactFirst) -> stateDesc
                     else -> null
                 }
 
@@ -341,7 +449,7 @@ class AirplaneAccessibilityService : AccessibilityService() {
     }
 
     private fun matchesLabel(candidate: String, target: String, exactOnly: Boolean): Boolean {
-        if (candidate.isEmpty() || candidate.length > 80) return false
+        if (candidate.isEmpty() || candidate.length > 90) return false
         if (candidate.equals(target, ignoreCase = true)) return true
         if (exactOnly) return false
 
@@ -349,21 +457,27 @@ class AirplaneAccessibilityService : AccessibilityService() {
         val normalizedTarget = target.lowercase()
         if (!normalizedCandidate.contains(normalizedTarget)) return false
 
-        // Match whole phrase or phrase followed by state delimiter (e.g., "Airplane mode, Off")
+        // Word/delimiter boundary match handles "Airplane mode, On", "Airplane mode. Off.", etc.
         val regex = Regex(
-            "(^|[\\s,:;])${Regex.escape(normalizedTarget)}($|[\\s,:;\\n\\-])"
+            "(^|[^a-z0-9])${Regex.escape(normalizedTarget)}($|[^a-z0-9])"
         )
         return regex.containsMatchIn(normalizedCandidate)
     }
 
     private fun findAssociatedSwitchOrClickable(labelNode: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        // Walk up up to 3 ancestors and search for a Switch/CheckBox descendant, else clickable row
         var current: AccessibilityNodeInfo? = labelNode
         repeat(4) {
             val container = current ?: return@repeat
             val checkable = findCheckableDescendant(container)
-            if (checkable != null) return checkable
-            if (container.isClickable) return container
+            if (checkable != null && checkable.isClickable && checkable.isEnabled) {
+                return checkable
+            }
+            if (container.isClickable && container.isEnabled) {
+                return container
+            }
+            if (checkable != null && checkable.isEnabled) {
+                return checkable
+            }
             current = container.parent
         }
         return findClickableAncestor(labelNode) ?: labelNode
@@ -412,7 +526,7 @@ class AirplaneAccessibilityService : AccessibilityService() {
 
     private suspend fun tapAt(x: Float, y: Float): Boolean {
         val path = Path().apply { moveTo(x, y) }
-        val stroke = GestureDescription.StrokeDescription(path, 0L, 60L)
+        val stroke = GestureDescription.StrokeDescription(path, 0L, 50L)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         return dispatchGestureSuspend(gesture)
     }
@@ -430,7 +544,7 @@ class AirplaneAccessibilityService : AccessibilityService() {
             lineTo(endX, y)
         }
         val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0L, 260L))
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, 220L))
             .build()
         dispatchGestureSuspend(gesture)
     }
@@ -442,11 +556,11 @@ class AirplaneAccessibilityService : AccessibilityService() {
         val x = w * 0.5f
 
         val path = Path().apply {
-            moveTo(x, h * 0.12f)
-            lineTo(x, h * 0.68f)
+            moveTo(x, h * 0.16f)
+            lineTo(x, h * 0.65f)
         }
         val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0L, 280L))
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, 220L))
             .build()
         dispatchGestureSuspend(gesture)
     }
@@ -467,7 +581,7 @@ class AirplaneAccessibilityService : AccessibilityService() {
             null
         )
         if (!dispatched) return false
-        return withTimeoutOrNull(1500L) { result.await() } ?: false
+        return withTimeoutOrNull(1200L) { result.await() } ?: false
     }
 
     companion object {
@@ -476,6 +590,7 @@ class AirplaneAccessibilityService : AccessibilityService() {
             "Aeroplane mode",
             "Flight mode",
             "Airplane",
+            "Aeroplane",
             "Flight",
         )
 

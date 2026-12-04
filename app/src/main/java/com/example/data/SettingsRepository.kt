@@ -27,11 +27,11 @@ data class HuntSettings(
     val onboardingCompleted: Boolean = false,
 ) {
     companion object {
-        const val DEFAULT_AIRPLANE_ON_SEC = 4
+        const val DEFAULT_AIRPLANE_ON_SEC = 1
         const val DEFAULT_IP_WAIT_TIMEOUT_SEC = 25
         const val DEFAULT_MAX_ATTEMPTS = 1000
-        const val DEFAULT_PAUSE_BETWEEN_CYCLES_SEC = 3
-        const val MIN_CYCLE_TOTAL_MS = 8_000L
+        const val DEFAULT_PAUSE_BETWEEN_CYCLES_SEC = 0
+        const val MIN_CYCLE_TOTAL_MS = 4_000L
     }
 }
 

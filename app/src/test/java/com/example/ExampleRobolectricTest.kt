@@ -45,6 +45,7 @@ class ExampleRobolectricTest {
     fun `custom tile label override is prioritized before defaults`() {
         val labels = AirplaneAccessibilityService.buildCandidateLabels("My Flight Switch")
         assertEquals("My Flight Switch", labels.first())
-        assertEquals(6, labels.size)
+        assertEquals(7, labels.size)
+        assertEquals(4_000L, com.example.data.HuntSettings.MIN_CYCLE_TOTAL_MS)
     }
 }

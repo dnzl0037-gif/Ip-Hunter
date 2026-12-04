@@ -231,28 +231,32 @@ class IpHunterService : Service() {
                     // Toggle succeeded: reset consecutive toggle failures
                     HuntStateHolder.update { it.copy(consecutiveToggleFailures = 0) }
 
-                    // Step 4: Poll local cellular IPv4 every 1s up to timeout
+                    // Step 4: Poll local cellular IPv4 every 500ms up to timeout
                     var foundIp: String? = null
                     val timeoutSec = settings.ipWaitTimeoutSec
-                    for (sec in 1..timeoutSec) {
+                    val totalSteps = (timeoutSec * 2).coerceAtLeast(1)
+                    for (step in 0 until totalSteps) {
                         if (!isActive) break
+                        val elapsedSec = (step / 2) + 1
                         HuntStateHolder.update {
                             it.copy(
                                 phase = HuntPhase.POLLING_IP,
-                                phaseDetail = "Waiting for cellular IP (${sec}/${timeoutSec}s)…",
+                                phaseDetail = "Waiting for cellular IP (${elapsedSec}/${timeoutSec}s)…",
                             )
                         }
-                        updateStatusNotification(
-                            attempt = nextAttempt,
-                            currentIp = null,
-                            phase = "Waiting IP ${sec}/${timeoutSec}s"
-                        )
+                        if (step % 2 == 0) {
+                            updateStatusNotification(
+                                attempt = nextAttempt,
+                                currentIp = null,
+                                phase = "Waiting IP ${elapsedSec}/${timeoutSec}s"
+                            )
+                        }
                         val candidate = ipReader.readCellularIpv4()
                         if (candidate != null) {
                             foundIp = candidate
                             break
                         }
-                        delay(1000L)
+                        delay(500L)
                     }
 
                     if (foundIp != null) {
@@ -427,6 +431,15 @@ class IpHunterService : Service() {
                 tileLabelOverride = tileOverride,
                 maxAttempts = 3,
             )
+        }
+        if (ipReader.isAirplaneModeOn()) {
+            HuntStateHolder.update {
+                it.copy(
+                    status = HuntStatus.ERROR,
+                    phase = HuntPhase.ERROR,
+                    errorMessage = "Airplane Mode is still ON. Check Accessibility Service or turn it OFF manually.",
+                )
+            }
         }
     }
 
