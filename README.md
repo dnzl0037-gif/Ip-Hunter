@@ -17,11 +17,11 @@
 
 ## 1. Installing the APK
 
-### Option A: Download from GitHub Actions
-1. Push this repository to GitHub (or trigger the **Android CI** workflow manually under the **Actions** tab).
-2. Open the latest successful workflow run.
-3. Under **Artifacts**, download **`ip-hunter-debug-apk`**, unzip it, and transfer `app-debug.apk` to your phone.
-4. Tap `app-debug.apk` on your phone and allow installing unknown apps if prompted.
+### Option A: Download from GitHub Releases (Recommended) or Actions
+1. Push this repository to GitHub (or trigger the **Android CI** workflow under **Actions**).
+2. Open the **Releases** page on your repository and tap **`ip-hunter-debug.apk`** under **Latest Debug Build** to download the APK directly on your phone (no unzipping required).
+   *(Alternatively, under **Actions → Artifacts**, note that you must be signed into GitHub and scroll the Artifacts table horizontally to tap the download icon.)*
+3. Tap `ip-hunter-debug.apk` on your phone and allow installing unknown apps if prompted.
 
 ### Option B: Build Locally
 ```bash
